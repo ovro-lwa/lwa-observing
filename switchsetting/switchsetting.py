@@ -1,3 +1,5 @@
+# Superseded: the production day/night switch is ~pipeline/opsdata/switchsetting_fixed_utc.py
+# (user service "settings"). Kept for reference only.
 import enum
 import os
 import logging
@@ -11,12 +13,13 @@ from astropy import units as u
 import numpy as np
 
 from mnc.control import settings
+from observing.daynight import SUN_ALT_THRESHOLD_DEG
 
 OVRO_LWA_LOCATION = EarthLocation(lat=37.2398 * u.deg, lon=-118.282 * u.deg, height=1216 * u.m)
 
 TAU_BOO = SkyCoord('13h47m15.74s', '+17deg27m24.9s', frame=ICRS)
 
-ALT_THRESHOLD = 5 * u.deg
+ALT_THRESHOLD = SUN_ALT_THRESHOLD_DEG * u.deg
 
 logging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger('__name__')

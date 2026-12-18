@@ -5,6 +5,7 @@ from astropy import coordinates
 from astropy import units as u
 from datetime import timedelta
 from observing import obsstate, classes
+from observing.daynight import SUN_ALT_THRESHOLD_DEG
 import random
 import os
 import logging
@@ -14,7 +15,7 @@ logger = logging.getLogger('observing')
 
 CALTABLE_ROOT = '/home/pipeline/caltables'
 OVRO_LWA_LOCATION = coordinates.EarthLocation(lat=37.2398 * u.deg, lon=-118.282 * u.deg, height=1216 * u.m)
-SUN_ALT_THRESHOLD = 5 * u.deg  # same day/night threshold as switchsetting
+SUN_ALT_THRESHOLD = SUN_ALT_THRESHOLD_DEG * u.deg
 
 
 def sun_altitude(t):

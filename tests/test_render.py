@@ -2,6 +2,7 @@ import os
 import pytest
 import os.path
 import tempfile
+from astropy import units as u
 from observing import makesdf, parsesdf, classes
 
 
@@ -74,6 +75,14 @@ DAY_START = '2024-02-08T20:00:00'  # 12:00 PST
 def test_cal_dir_for_time():
     assert makesdf.cal_dir_for_time(NIGHT_START)[:2] == (os.path.join(makesdf.CALTABLE_ROOT, 'latest_night'), 'night')
     assert makesdf.cal_dir_for_time(DAY_START)[:2] == (os.path.join(makesdf.CALTABLE_ROOT, 'latest_day'), 'day')
+
+
+@pytest.mark.parametrize('offset, label', [(2.5, 'day'), (-0.5, 'night')])
+def test_cal_dir_threshold_is_shared(monkeypatch, offset, label):
+    from observing.daynight import SUN_ALT_THRESHOLD_DEG
+    assert makesdf.SUN_ALT_THRESHOLD.to_value(u.deg) == SUN_ALT_THRESHOLD_DEG
+    monkeypatch.setattr(makesdf, 'sun_altitude', lambda t: (SUN_ALT_THRESHOLD_DEG + offset) * u.deg)
+    assert makesdf.cal_dir_for_time(DAY_START)[1] == label
 
 
 def _create_volt(outname, **kwargs):
