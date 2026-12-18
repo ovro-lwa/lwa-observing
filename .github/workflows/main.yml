@@ -73,7 +73,7 @@ jobs:
       - name: "Build and Install"
         run: python -m pip install .
       - name: "Environment Setup"
-        run: sudo mkdir -p /home/pipeline/caltables/latest
+        run: sudo mkdir -p /home/pipeline/caltables/latest /home/pipeline/caltables/latest_day /home/pipeline/caltables/latest_night
       - name: Test
         run: |
           python -m pytest tests

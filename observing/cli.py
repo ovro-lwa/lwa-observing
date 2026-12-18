@@ -156,8 +156,12 @@ def submit_sdf(sdffile, asap, reset, timeout):
               help='Number of observations to create. Each obs may only have different target/ra/dec/time.')
 @click.option('--sess-mode', default='POWER', type=str, help='Session mode (FAST, SLOW, POWER, VOLT)')
 @click.option('--beam-num', default=None, type=int, help='POWER/VOLT beam number')
-@click.option('--cal-dir', default='/home/pipeline/caltables/latest', type=str,
-              help='Calibration directory with tables to apply if not already calibrated.')
+@click.option('--cal-dir', default=None, type=str,
+              help='Calibration directory with tables to apply if not already calibrated. Default is latest_day or '
+                   'latest_night under /home/pipeline/caltables, chosen by Sun altitude at observation start '
+                   '(asks for confirmation).')
+@click.option('--use-default-cal', is_flag=True, default=False, show_default=True,
+              help='Accept the default day/night cal-dir without asking for confirmation.')
 @click.option('--do-cal', is_flag=True, default=False, show_default=True, help='Force the application of calibration')
 @click.option('--obs-mode', default='TRK_RADEC', type=str,
               help='Observation mode (e.g. TRK_RADEC, AZALT, TRK_JUPITER, TRK_SOLAR, TRK_LUNAR)')
@@ -170,13 +174,14 @@ def submit_sdf(sdffile, asap, reset, timeout):
 @click.option('--int-time', default=None, type=int, help='Integration time in milliseconds')
 @click.option('--tiptilt', is_flag=True, default=False, show_default=True,
               help='Write OBS_APPLY_TIPTILT True on each observation')
-def create_sdf(sdffile, n_obs, sess_mode, beam_num, cal_dir, do_cal, obs_mode, obs_start, obs_dur, ra, dec, obj_name, int_time, tiptilt):
+def create_sdf(sdffile, n_obs, sess_mode, beam_num, cal_dir, use_default_cal, do_cal, obs_mode, obs_start, obs_dur, ra, dec,
+               obj_name, int_time, tiptilt):
     """ Create an SDF file.
     """
 
     makesdf.create(sdffile, n_obs=n_obs, sess_mode=sess_mode, obs_mode=obs_mode, beam_num=beam_num, obs_start=obs_start,
                    obs_dur=obs_dur, ra=ra, dec=dec, obj_name=obj_name, int_time=int_time, do_cal=do_cal, cal_dir=cal_dir,
-                   tiptilt=tiptilt)
+                   tiptilt=tiptilt, confirm_cal=not use_default_cal)
 
 
 @cli.command()

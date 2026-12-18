@@ -123,7 +123,6 @@ if __name__ == "__main__":
             except Exception:
                 logger.exception(f"Failed to handle submission {event}")
         return a_logged
-    ls.add_watch('/cmd/observing/submitsdf', sched_callback())   # TODO: generalize key name to "submit"?
 
     if len(sys.argv) == 2:
         logger.info(f"Initializing schedule with {sys.argv[1]}")
@@ -134,7 +133,14 @@ if __name__ == "__main__":
     nextmjd = 0
     lsched0 = len(sched0)
     lfutures = len(futures)
-    schedule.put_sched(sched0)  # TODO: do we initialize each time or try to save all schedule in etcd?
+    if len(sched0):
+        schedule.put_sched(sched0)
+
+    from submission_watch import SubmissionWatch
+    client = ls.get_etcd()  # Dedicated to the submission listener
+    client.timeout = client.watcher.timeout = 10
+    submissions = SubmissionWatch(client, sched_callback())
+    submissions.start()
 
     while True:
         try:
@@ -159,8 +165,7 @@ if __name__ == "__main__":
         except KeyboardInterrupt:
             logger.info("Interrupting execution of schedule. Clearing schedule and waiting on submissions (Ctrl-C again to interrupt)...")
             schedule.put_sched(DataFrame([]))
-            for wid in ls.watch_ids:
-                ls.cancel(wid)
+            submissions.stop()
             try:
                 for fut in futures:
                     logger.info(f"Completed command: {fut.get(timeout=1)}")
