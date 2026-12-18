@@ -2,6 +2,7 @@ import pandas as pd
 import numpy as np
 from astropy.time import Time
 from astropy import coordinates
+from astropy import units as u
 from datetime import timedelta
 from observing import obsstate, classes
 import random
@@ -11,13 +12,79 @@ import getpass
 
 logger = logging.getLogger('observing')
 
+CALTABLE_ROOT = '/home/pipeline/caltables'
+OVRO_LWA_LOCATION = coordinates.EarthLocation(lat=37.2398 * u.deg, lon=-118.282 * u.deg, height=1216 * u.m)
+SUN_ALT_THRESHOLD = 5 * u.deg  # same day/night threshold as switchsetting
 
-def create(out_name, sess_id=None, sess_mode=None, beam_num=None, cal_dir='/home/pipeline/caltables/latest', do_cal=False,
+
+def sun_altitude(t):
+    """ Altitude of the Sun at OVRO-LWA at time t (astropy Time).
+    """
+
+    with coordinates.solar_system_ephemeris.set('builtin'):
+        sun = coordinates.get_body('sun', t, OVRO_LWA_LOCATION)
+    return sun.transform_to(coordinates.AltAz(obstime=t, location=OVRO_LWA_LOCATION)).alt.to(u.deg)
+
+
+def cal_dir_for_time(t):
+    """ Choose the default calibration directory for time t.
+    Returns (cal_dir, label, sun_alt) where label is 'day' or 'night'.
+    """
+
+    sun_alt = sun_altitude(Time(t))
+    label = 'night' if sun_alt < SUN_ALT_THRESHOLD else 'day'
+    return os.path.join(CALTABLE_ROOT, f'latest_{label}'), label, sun_alt
+
+
+def confirm_cal_dir(cal_dir, label, sun_alt, obs_start):
+    """ Log the inferred calibration directory and ask the user to confirm it.
+    Returns the confirmed (or user-provided) directory.
+    """
+
+    msg = (f"No cal_dir given. Observation starts {obs_start} (Sun alt {sun_alt.value:.1f} deg, {label}). "
+           f"Using {cal_dir}.")
+    logger.warning(msg)
+    print(msg)
+    while True:
+        inp = input(f"Use calibration directory {cal_dir}? [Y/n, or enter a path]: ").strip()
+        if inp.lower() in ('', 'y', 'yes'):
+            return cal_dir
+        if inp.lower() in ('n', 'no'):
+            inp = input("Enter the calibration directory path: ").strip()
+            if not inp:
+                continue
+        logger.info(f"Using user-provided cal_dir {inp}")
+        return inp
+
+
+def _resolve_obs_start(obs_start):
+    """ Get obs_start as an isot string, prompting if not provided.
+    """
+
+    if obs_start is None:
+        obs_start = input(f"Give the start time of the observation in isot format or as astropy.Time object")
+
+    if isinstance(obs_start, Time):
+        obs_start = obs_start.isot
+    elif isinstance(obs_start, str):
+        if obs_start.lower() == 'now':
+            obs_start = Time.now().isot
+        else:
+            try:
+                obs_start = Time(obs_start, format='isot').isot
+            except:
+                raise ValueError("Couldn't parse obs_start")
+    return obs_start
+
+
+def create(out_name, sess_id=None, sess_mode=None, beam_num=None, cal_dir=None, do_cal=False,
            pi_id=None, pi_name=None, config_file=None, n_obs=1, obs_mode=None, obs_start=None, obs_dur=None, ra=None,
-           dec=None, obj_name=None, int_time=None, tiptilt=False):
+           dec=None, obj_name=None, int_time=None, tiptilt=False, confirm_cal=True):
     """ Create a file out_name as an SDF
     ra and dec are in degrees (ra is converted to hours in the SDF). For obs_mode AZALT, ra and dec are
     interpreted as azimuth and altitude in degrees.
+    If cal_dir is None, beam sessions use latest_day or latest_night under CALTABLE_ROOT, chosen by
+    Sun altitude at the first observation start. The user is asked to confirm unless confirm_cal is False.
     """
 
     sdf_text = ''
@@ -38,6 +105,17 @@ def create(out_name, sess_id=None, sess_mode=None, beam_num=None, cal_dir='/home
         if beam_num is None:
             inp = input("Provide a beam number:")
             beam_num = int(inp)
+        if cal_dir is None:
+            obs_start = _resolve_obs_start(obs_start)
+            cal_dir, label, sun_alt = cal_dir_for_time(obs_start)
+            if obs_dur is not None:
+                end_label = cal_dir_for_time(Time(obs_start) + obs_dur * u.ms)[1]
+                if end_label != label:
+                    logger.warning(f"Observation 1 crosses a day/night boundary (starts {label}, ends {end_label}).")
+            if confirm_cal:
+                cal_dir = confirm_cal_dir(cal_dir, label, sun_alt, obs_start)
+            else:
+                logger.info(f"No cal_dir given. Using {cal_dir} for {label}time observation at {obs_start}.")
         if cal_dir is not None:
             assert os.path.exists(cal_dir), f"cal_dir ({cal_dir}) does not exist"
         if do_cal:
@@ -140,19 +218,7 @@ def make_oneobs(obs_count, sess_mode=None, obs_mode=None, obs_start=None, obs_du
                 except:
                     raise ValueError("Couldn't parse coords")
 
-    if obs_start is None:
-        obs_start = input(f"Give the start time of the observation in isot format or as astropy.Time object")
-
-    if isinstance(obs_start, Time):
-        obs_start = obs_start.isot
-    elif isinstance(obs_start, str):
-        if obs_start.lower() == 'now':
-            obs_start = Time.now().isot
-        else:
-            try:
-                obs_start = Time(obs_start, format='isot').isot
-            except:
-                raise ValueError("Couldn't parse obs_start")
+    obs_start = _resolve_obs_start(obs_start)
 
     if obs_dur is None:
         obs_dur = int(input(f"Give the duration of the observation in milliseconds:"))
